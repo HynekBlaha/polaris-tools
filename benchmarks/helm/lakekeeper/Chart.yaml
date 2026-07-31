@@ -1,0 +1,6 @@
+apiVersion: v2
+name: lakekeeper-benchmarks
+description: Gatling benchmarks for Lakekeeper Iceberg REST catalog
+type: application
+version: 0.1.0
+appVersion: "1.1.0"

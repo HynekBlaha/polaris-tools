@@ -1,0 +1,41 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "polaris-benchmarks.fullname" . }}-config
+  labels:
+    {{- include "polaris-benchmarks.labels" . | nindent 4 }}
+data:
+  application.conf: |
+    auth {
+      client-id = "{{ .Values.polaris.clientId }}"
+      client-secret = "{{ .Values.polaris.clientSecret }}"
+      refresh-interval-seconds = {{ .Values.polaris.refreshIntervalSeconds }}
+    }
+
+    http {
+      base-url = "{{ .Values.polaris.baseUrl }}"
+    }
+
+    dataset.tree {
+      num-catalogs = {{ .Values.dataset.numCatalogs }}
+      namespace-width = {{ .Values.dataset.namespaceWidth }}
+      namespace-depth = {{ .Values.dataset.namespaceDepth }}
+      tables-per-namespace = {{ .Values.dataset.tablesPerNamespace }}
+      views-per-namespace = {{ .Values.dataset.viewsPerNamespace }}
+      columns-per-table = {{ .Values.dataset.columnsPerTable }}
+      columns-per-view = {{ .Values.dataset.columnsPerView }}
+      default-base-location = "{{ .Values.dataset.defaultBaseLocation }}"
+      storage-config-info = {{ .Values.dataset.storageConfigInfo | quote }}
+    }
+
+    workload {
+      read-update-tree-dataset {
+        read-write-ratio = {{ .Values.workload.readUpdateTreeDataset.readWriteRatio }}
+        throughput = {{ .Values.workload.readUpdateTreeDataset.throughput }}
+        duration-in-minutes = {{ .Values.workload.readUpdateTreeDataset.durationInMinutes }}
+      }
+      weighted-workload-on-tree-dataset {
+        seed = {{ .Values.workload.weightedWorkload.seed }}
+        duration-in-minutes = {{ .Values.workload.weightedWorkload.durationInMinutes }}
+      }
+    }

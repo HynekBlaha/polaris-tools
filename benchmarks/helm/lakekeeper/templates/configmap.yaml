@@ -1,0 +1,47 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lakekeeper-benchmarks.fullname" . }}-config
+  labels:
+    {{- include "lakekeeper-benchmarks.labels" . | nindent 4 }}
+data:
+  application.conf: |
+    auth {
+      # Client id/secret come from the OAuth secret via the BENCHMARK_OAUTH_* env vars (see job.yaml)
+      client-id = ${?BENCHMARK_OAUTH_CLIENT_ID}
+      client-secret = ${?BENCHMARK_OAUTH_CLIENT_SECRET}
+      token-endpoint = "{{ .Values.lakekeeper.tokenEndpoint }}"
+      scope = "{{ .Values.lakekeeper.scope }}"
+      refresh-interval-seconds = {{ .Values.lakekeeper.refreshIntervalSeconds }}
+    }
+
+    http {
+      base-url = "{{ .Values.lakekeeper.baseUrl }}"
+      api-prefix = "{{ .Values.lakekeeper.apiPrefix }}"
+    }
+
+    dataset.tree {
+      catalog-name = "{{ .Values.lakekeeper.warehouse }}"
+      create-catalog = {{ .Values.lakekeeper.createCatalog }}
+      verify-location = {{ .Values.lakekeeper.verifyLocation }}
+      num-catalogs = {{ .Values.dataset.numCatalogs }}
+      namespace-width = {{ .Values.dataset.namespaceWidth }}
+      namespace-depth = {{ .Values.dataset.namespaceDepth }}
+      tables-per-namespace = {{ .Values.dataset.tablesPerNamespace }}
+      views-per-namespace = {{ .Values.dataset.viewsPerNamespace }}
+      columns-per-table = {{ .Values.dataset.columnsPerTable }}
+      columns-per-view = {{ .Values.dataset.columnsPerView }}
+      default-base-location = "{{ .Values.dataset.defaultBaseLocation }}"
+    }
+
+    workload {
+      read-update-tree-dataset {
+        read-write-ratio = {{ .Values.workload.readUpdateTreeDataset.readWriteRatio }}
+        throughput = {{ .Values.workload.readUpdateTreeDataset.throughput }}
+        duration-in-minutes = {{ .Values.workload.readUpdateTreeDataset.durationInMinutes }}
+      }
+      weighted-workload-on-tree-dataset {
+        seed = {{ .Values.workload.weightedWorkload.seed }}
+        duration-in-minutes = {{ .Values.workload.weightedWorkload.durationInMinutes }}
+      }
+    }

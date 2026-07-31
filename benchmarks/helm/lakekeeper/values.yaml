@@ -1,0 +1,99 @@
+image:
+  # Shared image built from polaris-tools/benchmarks (supports both Polaris and Lakekeeper via config).
+  # Requires tag >= 1.1.0 (adds api-prefix / token-endpoint / scope / catalog-name / create-catalog / verify-location).
+  repository: your-registry.example.com/polaris-benchmarks
+  tag: "1.1.2"
+  pullPolicy: Always
+
+imagePullSecrets: []
+
+# Service account used by the Job. For Azure Blob report upload via workload identity, bind this
+# SA to a managed identity that has "Storage Blob Data Contributor" on the report container.
+serviceAccountName: benchmarks
+
+# Azure blob report folder (required) - e.g. "lakekeeper-replicas-1"
+reportFolder: ""
+
+# Keep pod alive after benchmark for report retrieval (seconds, 0 = disabled)
+keepAlive: 300
+
+# Single simulation mode (e.g. "create-dataset" to populate the warehouse first)
+simulation: ""
+
+# Batch mode - scenarios run sequentially with a 30s pause between each.
+scenarios:
+  - name: "read-write-t100"
+    simulation: read-update-simulation
+    throughput: 100
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+  - name: "read-write-t200"
+    simulation: read-update-simulation
+    throughput: 200
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+  - name: "read-write-t300"
+    simulation: read-update-simulation
+    throughput: 300
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+
+lakekeeper:
+  # In-cluster Lakekeeper service (Iceberg REST API served at the root, i.e. /catalog/v1/...)
+  baseUrl: "http://lakekeeper:8181"
+  apiPrefix: ""
+
+  # OAuth2 client-credentials flow against your IdP (example: Azure Entra ID).
+  tokenEndpoint: "https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token"
+  scope: "api://<app-id>/.default"
+  refreshIntervalSeconds: 5
+
+  # Client credentials are read from an existing k8s Secret (use a service principal that has
+  # catalog access). Referenced by application.conf via ${?BENCHMARK_OAUTH_*}.
+  oauthSecret:
+    name: oauth-credentials
+    clientIdKey: client-id
+    clientSecretKey: client-secret
+
+  # Warehouse UUID used as the Iceberg REST path prefix. Lakekeeper requires the UUID, not the name.
+  # Get it (once, for an existing warehouse named e.g. "test") with:
+  #   curl -s -H "Authorization: Bearer $TOKEN" \
+  #     "http://lakekeeper:8181/catalog/v1/config?warehouse=test" | jq -r .overrides.prefix
+  warehouse: "<warehouse-uuid>"
+
+  # The warehouse is pre-provisioned in Lakekeeper, and its storage layout differs from Polaris.
+  createCatalog: false
+  verifyLocation: false
+
+dataset:
+  numCatalogs: 1
+  namespaceWidth: 2
+  namespaceDepth: 3
+  tablesPerNamespace: 5
+  viewsPerNamespace: 3
+  columnsPerTable: 10
+  columnsPerView: 10
+  # Cosmetic for Lakekeeper (locations are server-assigned; verify-location is disabled), but must be non-empty.
+  defaultBaseLocation: "abfss://<container>@<storage-account>.dfs.core.windows.net/"
+
+workload:
+  readUpdateTreeDataset:
+    readWriteRatio: 0.5
+    throughput: 100
+    durationInMinutes: 5
+  weightedWorkload:
+    seed: 42
+    durationInMinutes: 5
+
+resources:
+  requests:
+    memory: "1Gi"
+    cpu: "500m"
+  limits:
+    memory: "2Gi"
+    cpu: "2000m"
+
+# Optional scheduling. Pin to a node/pool and tolerate taints as needed for your cluster.
+nodeSelector: {}
+tolerations: []
+affinity: {}

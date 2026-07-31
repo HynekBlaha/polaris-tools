@@ -1,0 +1,81 @@
+image:
+  # Image built from polaris-tools/benchmarks (supports both Polaris and Lakekeeper via config).
+  repository: your-registry.example.com/polaris-benchmarks
+  tag: "1.1.1"
+  pullPolicy: Always
+
+imagePullSecrets: []
+
+# Service account used by the Job. For Azure Blob report upload via workload identity, bind this
+# SA to a managed identity that has "Storage Blob Data Contributor" on the report container.
+serviceAccountName: benchmarks
+
+# Azure blob report folder (required) - e.g. "polaris-replicas-2"
+reportFolder: ""
+
+# Keep pod alive after benchmark for report retrieval (seconds, 0 = disabled)
+keepAlive: 300
+
+# Single simulation mode (e.g. "create-dataset" to populate the dataset first)
+simulation: ""
+
+# Batch mode - define multiple scenarios to run sequentially with a 30s pause between each.
+# NOTE: read-update runs against an EXISTING dataset. Populate it first with a single
+# "create-dataset" run (helm ... --set simulation=create-dataset --set scenarios=null).
+scenarios:
+  - name: "read-write-t100"
+    simulation: read-update-simulation
+    throughput: 100
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+  - name: "read-write-t200"
+    simulation: read-update-simulation
+    throughput: 200
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+  - name: "read-write-t300"
+    simulation: read-update-simulation
+    throughput: 300
+    readWriteRatio: 0.8
+    durationInMinutes: 1
+
+polaris:
+  baseUrl: "http://polaris:8181"
+  # Airgapped/test credentials only. Bootstrap Polaris with matching fixed client-id/secret
+  # (e.g. -Dpolaris.bootstrap.credentials=POLARIS,admin,admin). NEVER use these in a real deployment.
+  clientId: "admin"
+  clientSecret: "admin"
+  refreshIntervalSeconds: 5
+
+dataset:
+  numCatalogs: 1
+  namespaceWidth: 2
+  namespaceDepth: 3
+  tablesPerNamespace: 5
+  viewsPerNamespace: 3
+  columnsPerTable: 10
+  columnsPerView: 10
+  defaultBaseLocation: "abfss://<container>@<storage-account>.dfs.core.windows.net/"
+  storageConfigInfo: '{"storageType": "AZURE", "tenantId": "<tenant-id>", "allowedLocations": ["abfss://<container>@<storage-account>.dfs.core.windows.net/"]}'
+
+workload:
+  readUpdateTreeDataset:
+    readWriteRatio: 0.5
+    throughput: 100
+    durationInMinutes: 5
+  weightedWorkload:
+    seed: 42
+    durationInMinutes: 5
+
+resources:
+  requests:
+    memory: "1Gi"
+    cpu: "500m"
+  limits:
+    memory: "2Gi"
+    cpu: "2000m"
+
+# Optional scheduling. Pin to a node/pool and tolerate taints as needed for your cluster.
+nodeSelector: {}
+tolerations: []
+affinity: {}

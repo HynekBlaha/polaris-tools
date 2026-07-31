@@ -1,0 +1,72 @@
+{{- if .Values.scenarios }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "lakekeeper-benchmarks.fullname" . }}-scenarios
+  labels:
+    {{- include "lakekeeper-benchmarks.labels" . | nindent 4 }}
+data:
+  scenarios.sh: |
+    #!/bin/bash
+    set -e
+
+    {{- range $i, $scenario := .Values.scenarios }}
+    # Scenario: {{ $scenario.name }}
+    cat > /tmp/application-{{ $scenario.name }}.conf << 'SCENARIO_EOF'
+    auth {
+      client-id = ${?BENCHMARK_OAUTH_CLIENT_ID}
+      client-secret = ${?BENCHMARK_OAUTH_CLIENT_SECRET}
+      token-endpoint = "{{ $.Values.lakekeeper.tokenEndpoint }}"
+      scope = "{{ $.Values.lakekeeper.scope }}"
+      refresh-interval-seconds = {{ $.Values.lakekeeper.refreshIntervalSeconds }}
+    }
+
+    http {
+      base-url = "{{ $.Values.lakekeeper.baseUrl }}"
+      api-prefix = "{{ $.Values.lakekeeper.apiPrefix }}"
+    }
+
+    dataset.tree {
+      catalog-name = "{{ $.Values.lakekeeper.warehouse }}"
+      create-catalog = {{ $.Values.lakekeeper.createCatalog }}
+      verify-location = {{ $.Values.lakekeeper.verifyLocation }}
+      num-catalogs = {{ $.Values.dataset.numCatalogs }}
+      namespace-width = {{ $.Values.dataset.namespaceWidth }}
+      namespace-depth = {{ $.Values.dataset.namespaceDepth }}
+      tables-per-namespace = {{ $.Values.dataset.tablesPerNamespace }}
+      views-per-namespace = {{ $.Values.dataset.viewsPerNamespace }}
+      columns-per-table = {{ $.Values.dataset.columnsPerTable }}
+      columns-per-view = {{ $.Values.dataset.columnsPerView }}
+      default-base-location = "{{ $.Values.dataset.defaultBaseLocation }}"
+    }
+
+    workload {
+      {{- if eq $scenario.simulation "read-update-simulation" }}
+      read-update-tree-dataset {
+        read-write-ratio = {{ $scenario.readWriteRatio }}
+        throughput = {{ $scenario.throughput }}
+        duration-in-minutes = {{ $scenario.durationInMinutes }}
+      }
+      {{- else if eq $scenario.simulation "weighted-workload" }}
+      weighted-workload-on-tree-dataset {
+        seed = {{ $scenario.seed }}
+        duration-in-minutes = {{ $scenario.durationInMinutes }}
+      }
+      {{- end }}
+    }
+    SCENARIO_EOF
+
+    echo "=== Running scenario: {{ $scenario.name }} ==="
+    export APPLICATION_CONF_PATH=/tmp/application-{{ $scenario.name }}.conf
+    export SCENARIO_NAME="{{ $scenario.name }}"
+    /app/run-scenario.sh {{ $scenario.simulation }}
+
+    {{- if not (eq $i (sub (len $.Values.scenarios) 1)) }}
+    echo "=== Pausing 30s before next scenario ==="
+    sleep 30
+    {{- end }}
+
+    {{- end }}
+
+    echo "=== All scenarios completed ==="
+{{- end }}

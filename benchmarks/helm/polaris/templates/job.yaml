@@ -1,0 +1,68 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "polaris-benchmarks.fullname" . }}{{ if .Values.simulation }}-{{ .Values.simulation }}{{ else }}-batch{{ end }}
+  labels:
+    {{- include "polaris-benchmarks.labels" . | nindent 4 }}
+spec:
+  ttlSecondsAfterFinished: 3600
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        {{- include "polaris-benchmarks.selectorLabels" . | nindent 8 }}
+        azure.workload.identity/use: "true"
+    spec:
+      serviceAccountName: {{ .Values.serviceAccountName | default "default" }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      restartPolicy: Never
+      containers:
+        - name: benchmark
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if .Values.simulation }}
+          args:
+            - {{ .Values.simulation | quote }}
+          {{- else }}
+          command: ["/bin/bash"]
+          args: ["/app/scenarios/scenarios.sh"]
+          {{- end }}
+          env:
+            - name: APPLICATION_CONF_PATH
+              value: /app/config/application.conf
+            - name: REPORT_FOLDER
+              value: {{ required "reportFolder is required" .Values.reportFolder | quote }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+            {{- if .Values.scenarios }}
+            - name: scenarios
+              mountPath: /app/scenarios
+            {{- end }}
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "polaris-benchmarks.fullname" . }}-config
+        {{- if .Values.scenarios }}
+        - name: scenarios
+          configMap:
+            name: {{ include "polaris-benchmarks.fullname" . }}-scenarios
+            defaultMode: 0755
+        {{- end }}
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
