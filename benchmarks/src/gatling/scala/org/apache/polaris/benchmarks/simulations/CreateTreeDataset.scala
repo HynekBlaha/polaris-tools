@@ -127,21 +127,27 @@ class CreateTreeDataset extends Simulation {
   private val tableThroughput = wp.createTreeDataset.tableThroughput
   private val viewThroughput = wp.createTreeDataset.viewThroughput
 
+  // Populate namespaces, then tables, then views. Catalog creation is prepended only when enabled
+  // (Polaris); against a pre-provisioned catalog/warehouse (e.g. Lakekeeper) it is skipped.
+  private val populate = createNamespaces
+    .inject(
+      constantUsersPerSec(1).during(1.seconds),
+      constantUsersPerSec(dp.nsWidth - 1).during(dp.nsDepth.seconds)
+    )
+    .protocols(httpProtocol)
+    .andThen(createTables.inject(atOnceUsers(tableThroughput)).protocols(httpProtocol))
+    .andThen(createViews.inject(atOnceUsers(viewThroughput)).protocols(httpProtocol))
+
+  private val afterAuthentication =
+    if (dp.createCatalog)
+      createCatalogs.inject(atOnceUsers(1)).protocols(httpProtocol).andThen(populate)
+    else populate
+
   setUp(
     setupActions.continuouslyRefreshOauthToken().inject(atOnceUsers(1)).protocols(httpProtocol),
     setupActions.waitForAuthentication
       .inject(atOnceUsers(1))
-      .andThen(createCatalogs.inject(atOnceUsers(1)).protocols(httpProtocol))
-      .andThen(
-        createNamespaces
-          .inject(
-            constantUsersPerSec(1).during(1.seconds),
-            constantUsersPerSec(dp.nsWidth - 1).during(dp.nsDepth.seconds)
-          )
-          .protocols(httpProtocol)
-      )
-      .andThen(createTables.inject(atOnceUsers(tableThroughput)).protocols(httpProtocol))
-      .andThen(createViews.inject(atOnceUsers(viewThroughput)).protocols(httpProtocol))
+      .andThen(afterAuthentication)
       .andThen(setupActions.stopRefreshingToken.inject(atOnceUsers(1)).protocols(httpProtocol))
   ).assertions(
     details("Create Namespace").successfulRequests.count.is(numNamespaces),

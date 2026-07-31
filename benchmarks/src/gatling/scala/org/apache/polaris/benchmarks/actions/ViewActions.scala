@@ -52,7 +52,6 @@ case class ViewActions(
    */
   def viewIdentityFeeder(): Feeder[Any] = dp.nAryTree.lastLevelOrdinals.iterator
     .flatMap { namespaceId =>
-      val catalogId = 0
       val parentNamespacePath: Seq[String] = dp.nAryTree
         .pathToRoot(namespaceId)
         .map(mangler.maybeMangleNs)
@@ -63,7 +62,7 @@ case class ViewActions(
           // Ensure the view ID matches that of the associated table
           val viewId = positionInLevel * dp.numTablesPerNs + j
           Map(
-            "catalogName" -> s"C_$catalogId",
+            "catalogName" -> dp.catalogName,
             "parentNamespacePath" -> parentNamespacePath,
             "multipartNamespace" -> parentNamespacePath.mkString("%1F"),
             "viewName" -> mangler.maybeMangleView(viewId),
@@ -137,7 +136,7 @@ case class ViewActions(
 
   val createView: ChainBuilder = retryOnHttpStatus(maxRetries, retryableHttpCodes, "Create View")(
     http("Create View")
-      .post("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views")
+      .post("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views")
       .header("Authorization", "Bearer #{accessToken}")
       .header("Content-Type", "application/json")
       .body(StringBody("""{
@@ -171,33 +170,38 @@ case class ViewActions(
       .check(status.is(200))
   )
 
-  val fetchView: ChainBuilder = exec(
-    http("Fetch single View")
-      .get("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
+  val fetchView: ChainBuilder = {
+    val request = http("Fetch single View")
+      .get("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
       .check(jsonPath("$.metadata.view-uuid").saveAs("viewUuid"))
-      .check(jsonPath("$.metadata.location").is("#{location}"))
       .check(
         jsonPath("$.metadata.properties")
           .transform(str => EntityProperties.filterMapByPrefix(str, "InitialAttribute_"))
           .is("#{initialProperties}")
       )
-  )
+    // The view location is server-assigned and Polaris-specific; Lakekeeper lays out storage differently.
+    exec(
+      if (dp.verifyLocation)
+        request.check(jsonPath("$.metadata.location").is("#{location}"))
+      else request
+    )
+  }
 
   /**
    * Checks if a specific view exists by its name and namespace path.
    */
   val checkViewExists: ChainBuilder = exec(
     http("Check View Exists")
-      .head("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
+      .head("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(204))
   )
 
   val fetchAllViews: ChainBuilder = exec(
     http("Fetch children Views")
-      .get("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views")
+      .get("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
   )
@@ -211,7 +215,7 @@ case class ViewActions(
   val updateView: ChainBuilder =
     retryOnHttpStatus(maxRetries, retryableHttpCodes, "Update View")(
       http("Update View")
-        .post("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
+        .post("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/views/#{viewName}")
         .header("Authorization", "Bearer #{accessToken}")
         .header("Content-Type", "application/json")
         .body(

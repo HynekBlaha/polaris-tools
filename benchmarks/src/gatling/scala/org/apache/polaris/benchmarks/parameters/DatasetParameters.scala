@@ -38,6 +38,12 @@ import org.apache.polaris.benchmarks.NAryTreeBuilder
  * @param numViewProperties The number of view properties to create.
  * @param storageConfigInfo The JSON to supply when creating a new StorageConfigInfo for a catalog.
  * @param mangleNames Whether to mangle entity names to have longer, less predictable names.
+ * @param catalogName The catalog identifier used in the Iceberg REST API paths. For Polaris this is
+ *                    the catalog name (e.g. "C_0"); for Lakekeeper it is the warehouse UUID.
+ * @param createCatalog Whether to create the catalog via the management API before populating it.
+ *                      Set to false when running against a pre-provisioned catalog/warehouse.
+ * @param verifyLocation Whether to assert server-assigned entity locations on fetch. Polaris-specific;
+ *                       disable for servers that lay out storage differently (e.g. Lakekeeper).
  */
 case class DatasetParameters(
     numCatalogs: Int,
@@ -54,7 +60,10 @@ case class DatasetParameters(
     numColumnsPerView: Int,
     numViewProperties: Int,
     storageConfigInfo: String,
-    mangleNames: Boolean
+    mangleNames: Boolean,
+    catalogName: String,
+    createCatalog: Boolean,
+    verifyLocation: Boolean
 ) {
   val nAryTree: NAryTreeBuilder = NAryTreeBuilder(nsWidth, nsDepth)
   val maxPossibleTables: Int = nAryTree.numberOfLastLevelElements * numTablesPerNs
@@ -64,6 +73,7 @@ case class DatasetParameters(
 
   require(numCatalogs > 0, "Number of catalogs must be positive")
   require(defaultBaseLocation.nonEmpty, "Base location cannot be empty")
+  require(catalogName != null && catalogName.nonEmpty, "Catalog name cannot be null or empty")
   require(nsWidth > 0, "Namespace width must be positive")
   require(nsDepth > 0, "Namespace depth must be positive")
   require(numNamespaceProperties >= 0, "Number of namespace properties cannot be negative")

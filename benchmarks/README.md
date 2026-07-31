@@ -116,6 +116,43 @@ workload {
 }
 ```
 
+### Example of configuration for running against Lakekeeper
+
+The benchmarks can target any Iceberg REST catalog. Lakekeeper differs from Polaris in a few ways
+that are all handled through configuration:
+
+- It serves the REST APIs at the root instead of under `/api` (`api-prefix = ""`).
+- The Iceberg REST path prefix is the **warehouse UUID**, not a catalog name (`catalog-name`).
+- Its warehouse-creation API differs from Polaris, so the warehouse must be created up front and
+  catalog creation in `CreateTreeDataset` disabled (`create-catalog = false`).
+- Entity locations are laid out differently, so the Polaris-specific location assertions are
+  disabled (`verify-location = false`).
+- It does not issue tokens itself; point `auth.token-endpoint` and `auth.scope` at your IdP (the
+  example below uses Azure OIDC / Entra ID).
+
+First create a warehouse (via the Lakekeeper UI or `POST /management/v1/warehouse`) and note its
+UUID. Then:
+
+```hocon
+http {
+  base-url = "https://your-lakekeeper-instance:8181"
+  api-prefix = ""
+}
+
+auth {
+  client-id = "your-azure-app-client-id"
+  client-secret = "your-azure-app-client-secret"
+  token-endpoint = "https://login.microsoftonline.com/<tenant-id>/oauth2/v2.0/token"
+  scope = "api://<lakekeeper-app-id>/.default"
+}
+
+dataset.tree {
+  catalog-name = "<warehouse-uuid>"  # the pre-created Lakekeeper warehouse ID
+  create-catalog = false             # warehouse already exists
+  verify-location = false            # Lakekeeper storage layout differs from Polaris
+}
+```
+
 ### Example of configuration for using AWS S3 as a catalog store
 
 ```hocon
@@ -189,6 +226,36 @@ open build/reports/gatling/readtreedataset-20251204125433540/index.html
 3. **Clean all reports**
 ```bash
 make reports-clean
+```
+
+## Container Image
+
+The `Dockerfile` in this directory packages the benchmarks as a container image. It bundles a JDK
+(Gatling is compiled at runtime), the Azure CLI (for report upload), and the `entrypoint.sh` /
+`run-scenario.sh` runners. The build context is this `benchmarks/` directory.
+
+The image config is provided at runtime via a file mounted at `/app/config/application.conf`
+(overridable with the `APPLICATION_CONF_PATH` env var). The entrypoint takes a simulation shortcut:
+`create-dataset`, `read-simulation`, `read-update-simulation`, `create-commits`, or
+`weighted-workload`.
+
+### Build locally
+
+```bash
+docker build -t polaris-benchmarks benchmarks/
+```
+
+### Build and push (multi-arch target)
+
+Run from this `benchmarks/` directory. `--push` requires being logged in to the registry
+(`docker login <registry>`).
+
+```bash
+VERSION=1.1.1
+REGISTRY="your.registry.url"
+docker buildx build --platform linux/amd64 \
+  -t ${REGISTRY}:${VERSION} \
+  -f Dockerfile . --push
 ```
 
 # Test Dataset

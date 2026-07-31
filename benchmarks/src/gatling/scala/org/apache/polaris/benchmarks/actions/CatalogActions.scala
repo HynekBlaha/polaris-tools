@@ -78,7 +78,7 @@ case class CatalogActions(
   val createCatalog: ChainBuilder =
     retryOnHttpStatus(maxRetries, retryableHttpCodes, "Create catalog")(
       http("Create Catalog")
-        .post("/api/management/v1/catalogs")
+        .post("/management/v1/catalogs")
         .header("Authorization", "Bearer #{accessToken}")
         .header("Content-Type", "application/json")
         .body(
@@ -108,7 +108,7 @@ case class CatalogActions(
    */
   val fetchCatalog: ChainBuilder = exec(
     http("Fetch Catalog")
-      .get("/api/management/v1/catalogs/#{catalogName}")
+      .get("/management/v1/catalogs/#{catalogName}")
       .header("Authorization", "Bearer #{accessToken}")
       .header("Content-Type", "application/json")
       .check(status.is(200))
@@ -124,7 +124,7 @@ case class CatalogActions(
    */
   val fetchAllCatalogs: ChainBuilder = exec(
     http("Fetch all Catalogs")
-      .get("/api/management/v1/catalogs")
+      .get("/management/v1/catalogs")
       .header("Authorization", "Bearer #{accessToken}")
       .header("Content-Type", "application/json")
       .check(status.is(200))

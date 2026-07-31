@@ -71,12 +71,12 @@ case class AuthenticationActions(
   val authenticateAndSaveAccessToken: ChainBuilder =
     retryOnHttpStatus(ap.maxRetries, ap.retryableHttpCodes, "Authenticate")(
       http("Authenticate")
-        .post("/api/catalog/v1/oauth/tokens")
+        .post(ap.tokenEndpoint)
         .header("Content-Type", "application/x-www-form-urlencoded")
         .formParam("grant_type", "client_credentials")
         .formParam("client_id", "#{clientId}")
         .formParam("client_secret", "#{clientSecret}")
-        .formParam("scope", "PRINCIPAL_ROLE:ALL")
+        .formParam("scope", ap.scope)
         .saveHttpStatusCode()
         .check(status.is(200))
         .check(jsonPath("$.access_token").saveAs("accessToken"))

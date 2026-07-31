@@ -72,7 +72,7 @@ case class TableActions(
         .map { j =>
           val tableId = positionInLevel * dp.numTablesPerNs + j
           Map(
-            "catalogName" -> "C_0",
+            "catalogName" -> dp.catalogName,
             "parentNamespacePath" -> parentNamespacePath,
             "multipartNamespace" -> parentNamespacePath.mkString("%1F"),
             "tableName" -> mangler.maybeMangleTable(tableId)
@@ -152,7 +152,7 @@ case class TableActions(
    */
   val createTable: ChainBuilder = retryOnHttpStatus(maxRetries, retryableHttpCodes, "Create Table")(
     http("Create Table")
-      .post("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables")
+      .post("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables")
       .header("Authorization", "Bearer #{accessToken}")
       .header("Content-Type", "application/json")
       .body(
@@ -181,26 +181,31 @@ case class TableActions(
    *
    * There is no limit to the number of users that can fetch tables concurrently.
    */
-  val fetchTable: ChainBuilder = exec(
-    http("Fetch single Table")
-      .get("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
+  val fetchTable: ChainBuilder = {
+    val request = http("Fetch single Table")
+      .get("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
       .check(jsonPath("$.metadata.table-uuid").saveAs("tableUuid"))
-      .check(jsonPath("$.metadata.location").is("#{location}"))
       .check(
         jsonPath("$.metadata.properties")
           .transform(str => EntityProperties.filterMapByPrefix(str, "InitialAttribute_"))
           .is("#{initialProperties}")
       )
-  )
+    // The table location is server-assigned and Polaris-specific; Lakekeeper lays out storage differently.
+    exec(
+      if (dp.verifyLocation)
+        request.check(jsonPath("$.metadata.location").is("#{location}"))
+      else request
+    )
+  }
 
   /**
    * Checks if a specific table exists by its name and namespace path.
    */
   val checkTableExists: ChainBuilder = exec(
     http("Check Table Exists")
-      .head("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
+      .head("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(204))
   )
@@ -211,7 +216,7 @@ case class TableActions(
    */
   val fetchAllTables: ChainBuilder = exec(
     http("Fetch children Tables")
-      .get("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables")
+      .get("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
   )
@@ -225,12 +230,14 @@ case class TableActions(
   val updateTable: ChainBuilder =
     retryOnHttpStatus(maxRetries, retryableHttpCodes, "Update Table")(
       http("Update Table")
-        .post("/api/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
+        .post("/catalog/v1/#{catalogName}/namespaces/#{multipartNamespace}/tables/#{tableName}")
         .header("Authorization", "Bearer #{accessToken}")
         .header("Content-Type", "application/json")
         .body(
           StringBody(
+            // Lakekeeper strictly requires the "requirements" field on a table commit (Polaris allows it to be omitted).
             s"""{
+               |  "requirements": [],
                |  "updates": [{
                |    "action": "set-properties",
                |    "updates": #{newProperty}

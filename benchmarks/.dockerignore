@@ -1,0 +1,9 @@
+# Build artifacts and local state - rebuilt inside the image
+.gradle/
+build/
+bin/
+logs/
+*.log
+
+# Local overrides that must not leak into the image
+application.conf

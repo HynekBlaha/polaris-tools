@@ -45,14 +45,18 @@ object BenchmarkConfig {
     val dataset: Config = config.getConfig("dataset.tree")
     val workload: Config = config.getConfig("workload")
 
+    // The api-prefix is folded into the base URL so every relative request path stays server-agnostic.
+    // Polaris serves both APIs under "/api" (default); Lakekeeper serves them at the root ("").
     val connectionParams = ConnectionParameters(
-      http.getString("base-url"),
+      http.getString("base-url") + http.getString("api-prefix"),
       readHeaders(http)
     )
 
     val authParams = AuthParameters(
       auth.getString("client-id"),
       auth.getString("client-secret"),
+      auth.getString("token-endpoint"),
+      auth.getString("scope"),
       auth.getInt("refresh-interval-seconds"),
       auth.getInt("max-retries"),
       auth.getIntList("retryable-http-codes").toArray.map(_.asInstanceOf[Int]).toSet
@@ -109,7 +113,10 @@ object BenchmarkConfig {
       dataset.getInt("columns-per-view"),
       dataset.getInt("view-properties"),
       dataset.getString("storage-config-info"),
-      dataset.getBoolean("mangle-names")
+      dataset.getBoolean("mangle-names"),
+      dataset.getString("catalog-name"),
+      dataset.getBoolean("create-catalog"),
+      dataset.getBoolean("verify-location")
     )
 
     BenchmarkConfig(connectionParams, authParams, workloadParams, datasetParams)

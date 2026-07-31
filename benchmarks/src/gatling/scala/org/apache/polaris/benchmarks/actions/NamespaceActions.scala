@@ -68,7 +68,7 @@ case class NamespaceActions(
         .pathToRoot(namespaceId)
         .map(mangler.maybeMangleNs)
       Map(
-        "catalogName" -> "C_0",
+        "catalogName" -> dp.catalogName,
         "namespaceId" -> tableId,
         "namespacePath" -> namespacePath,
         "namespaceJsonPath" -> Json.toJson(namespacePath).toString(),
@@ -86,8 +86,9 @@ case class NamespaceActions(
    */
   def namespaceCreationFeeder(): Feeder[Any] = namespaceIdentityFeeder()
     .map { row =>
+      // Namespace property keys must be all-lowercase (Lakekeeper rejects mixed case; Polaris accepts both).
       val properties: Map[String, String] = (0 until dp.numNamespaceProperties)
-        .map(id => s"InitialAttribute_$id" -> s"$id")
+        .map(id => s"initialattribute_$id" -> s"$id")
         .toMap
       row ++ Map(
         "initialProperties" -> properties,
@@ -128,7 +129,7 @@ case class NamespaceActions(
     .flatMap(updateId =>
       namespaceIdentityFeeder()
         .map { row =>
-          val updates = Map(s"UpdatedAttribute_$updateId" -> s"$updateId")
+          val updates = Map(s"updatedattribute_$updateId" -> s"$updateId")
           row ++ Map(
             "jsonPropertyUpdates" -> Json.toJson(updates).toString()
           )
@@ -150,7 +151,7 @@ case class NamespaceActions(
   val createNamespace: ChainBuilder =
     retryOnHttpStatus(maxRetries, retryableHttpCodes, "Create namespace")(
       http("Create Namespace")
-        .post("/api/catalog/v1/#{catalogName}/namespaces")
+        .post("/catalog/v1/#{catalogName}/namespaces")
         .header("Authorization", "Bearer #{accessToken}")
         .header("Content-Type", "application/json")
         .body(
@@ -173,30 +174,35 @@ case class NamespaceActions(
    *
    * There is no limit to the number of users that can fetch namespaces concurrently.
    */
-  val fetchNamespace: ChainBuilder = exec(
-    http("Fetch single namespace")
-      .get("/api/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}")
+  val fetchNamespace: ChainBuilder = {
+    val request = http("Fetch single namespace")
+      .get("/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
       .check(jsonPath("$.namespace").is("#{namespaceJsonPath}"))
       .check(
         jsonPath("$.properties")
-          .transform(str => EntityProperties.filterMapByPrefix(str, "InitialAttribute_"))
+          .transform(str => EntityProperties.filterMapByPrefix(str, "initialattribute_"))
           .is("#{initialProperties}")
       )
-      .check(
-        jsonPath("$.properties")
-          .transform(str => EntityProperties.filterMapByPrefix(str, "location"))
-          .is("#{location}")
-      )
-  )
+    // Polaris exposes a server-assigned "location" namespace property; Lakekeeper does not.
+    exec(
+      if (dp.verifyLocation)
+        request.check(
+          jsonPath("$.properties")
+            .transform(str => EntityProperties.filterMapByPrefix(str, "location"))
+            .is("#{location}")
+        )
+      else request
+    )
+  }
 
   /**
    * Checks if a specific namespace exists by its path.
    */
   val checkNamespaceExists: ChainBuilder = exec(
     http("Check Namespace Exists")
-      .head("/api/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}")
+      .head("/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(204))
   )
@@ -208,7 +214,7 @@ case class NamespaceActions(
    */
   val fetchAllChildrenNamespaces: ChainBuilder = exec(
     http("Fetch child namespaces")
-      .get("/api/catalog/v1/#{catalogName}/namespaces?parent=#{namespaceMultipartPath}")
+      .get("/catalog/v1/#{catalogName}/namespaces?parent=#{namespaceMultipartPath}")
       .header("Authorization", "Bearer #{accessToken}")
       .check(status.is(200))
   )
@@ -216,7 +222,7 @@ case class NamespaceActions(
   val updateNamespaceProperties: ChainBuilder =
     retryOnHttpStatus(maxRetries, retryableHttpCodes, "Update namespace")(
       http("Update namespace")
-        .post("/api/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}/properties")
+        .post("/catalog/v1/#{catalogName}/namespaces/#{namespaceMultipartPath}/properties")
         .header("Authorization", "Bearer #{accessToken}")
         .header("Content-Type", "application/json")
         .body(
